@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Store Manager</title>
+<meta name="claude:search" content="A store inventory app for registering items, tracking stock, recording sales and restocking. It shows low-stock items, stock value and sales total, styled like shelf price labels. Also known as a stock manager or inventory tracker.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&family=Noto+Sans+Arabic:wght@400;700&family=Noto+Sans+Ethiopic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2ef;--card:#fff;--ink:#17261f;--mute:#5d6e65;--line:#cbd6cf;--go:#1d6b47;--goink:#fff;--tag:#ffd83d;--bad:#b3261e;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a16;--card:#1b2620;--ink:#e8f0eb;--mute:#9db0a5;--line:#34453b;--go:#6fcf9c;--goink:#0e1a14;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121a16;--card:#1b2620;--ink:#e8f0eb;--mute:#9db0a5;--line:#34453b;--go:#6fcf9c;--goink:#0e1a14;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,"Noto Sans Ethiopic","Noto Sans Arabic",system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font:700 34px/1 "Barlow Condensed","Noto Sans Ethiopic","Noto Sans Arabic",sans-serif;margin:4px 0 12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-block:2px solid var(--ink);margin-bottom:16px;padding:8px 0;gap:8px}
+.stats b{display:block;font:700 26px "Barlow Condensed","Noto Sans Ethiopic","Noto Sans Arabic",sans-serif;overflow-wrap:anywhere}
+.stats span,small,#note{color:var(--mute);font-size:14px}
+input,button{font:inherit;border-radius:6px;min-height:44px}
+input{width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:8px 10px}
+button{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:6px 12px;font-weight:600;cursor:pointer}
+button.main{background:var(--go);color:var(--goink);border-color:var(--go)}
+button:disabled{opacity:.4}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--card);padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:16px}
+form label{font-size:14px;color:var(--mute)}
+.wide{grid-column:1/-1}
+#langs{display:flex;gap:6px;justify-content:flex-end}
+#langs [aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+li{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:8px}
+ul{padding:0;margin:0}
+.top{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+.price{background:var(--tag);color:#17261f;font:700 22px "Barlow Condensed","Noto Sans Ethiopic","Noto Sans Arabic",sans-serif;padding:2px 10px;border-radius:3px;align-self:start}
+.low{color:var(--bad);font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.acts input{width:72px}
+</style>
+</head>
+<body>
+<main>
+<div id="langs"><button data-l="en" lang="en">English</button><button data-l="am" lang="am">አማርኛ</button><button data-l="ar" lang="ar">العربية</button></div>
+<h1 data-i="title"></h1>
+<div class="stats">
+<div><b id="sN">0</b><span><span data-i="items"></span> (<span id="sL">0</span> <span data-i="low"></span>)</span></div>
+<div><b id="sV">0.00</b><span data-i="value"></span></div>
+<div><b id="sS">0.00</b><span data-i="sales"></span></div>
+</div>
+<p id="note" role="status"></p>
+<form id="f">
+<label class="wide"><span data-i="name"></span><input name="name" required maxlength="80"></label>
+<label><span data-i="price"></span><input name="price" type="number" min="0" step="0.01" required></label>
+<label><span data-i="qty"></span><input name="qty" type="number" min="0" step="1" required></label>
+<label><span data-i="cat"></span><input name="cat" maxlength="40"></label>
+<label><span data-i="min"></span><input name="min" type="number" min="0" step="1" value="5" required></label>
+<button class="main wide" id="save"></button>
+<button type="button" class="wide" id="cancel" hidden data-i="cancel"></button>
+</form>
+<input id="q" type="search">
+<ul id="list"></ul>
+</main>
+<script>
+const $=id=>document.getElementById(id),f=$("f");
+let items={},db=null,editing=null,ready=false;
+const T={"en": {"title": "Store Manager", "items": "items", "low": "low", "value": "stock value", "sales": "total sales", "name": "Item name", "price": "Price", "qty": "Quantity", "cat": "Category", "min": "Low-stock alert at", "add": "Add item", "save": "Save changes", "cancel": "Cancel editing", "search": "Search by name or category", "sold": "Sold: {n}", "stock": "In stock: {n}", "amount": "Amount", "sell": "Sell", "restock": "Restock", "edit": "Edit", "del": "Delete", "again": "Tap again to delete", "loading": "Loading…", "none": "No items yet. Add your first one above.", "nomatch": "No items match your search.", "enter": "Enter an amount of 1 or more.", "only": "Only {n} of {name} in stock.", "didsell": "Sold {n} × {name}.", "didstock": "Restocked {n} × {name}.", "saved": "Saved {name}.", "fail": "Not saved. Check your connection or edit access, then try again.", "nosave": "This browser can’t save. Items will be lost when you close the page.", "noload": "Couldn’t load items. Check your connection and reopen the page.", "device": "Items are saved on this device only."}, "am": {"title": "የሱቅ አስተዳዳሪ", "items": "ዕቃዎች", "low": "እያለቁ", "value": "የክምችት ዋጋ", "sales": "ጠቅላላ ሽያጭ", "name": "የዕቃ ስም", "price": "ዋጋ", "qty": "ብዛት", "cat": "ምድብ", "min": "ማስጠንቀቂያ የሚሰጥበት ብዛት", "add": "ዕቃ ጨምር", "save": "ለውጦችን አስቀምጥ", "cancel": "ማስተካከልን ሰርዝ", "search": "በስም ወይም በምድብ ፈልግ", "sold": "የተሸጠ፦ {n}", "stock": "ያለው፦ {n}", "amount": "መጠን", "sell": "ሽጥ", "restock": "ክምችት ጨምር", "edit": "አስተካክል", "del": "ሰርዝ", "again": "ለመሰረዝ እንደገና ይንኩ", "loading": "በመጫን ላይ…", "none": "ገና ምንም ዕቃ የለም። የመጀመሪያውን ከላይ ይጨምሩ።", "nomatch": "ከፍለጋዎ ጋር የሚዛመድ ዕቃ የለም።", "enter": "1 ወይም ከዚያ በላይ ያስገቡ።", "only": "ከ{name} ያለው {n} ብቻ ነው።", "didsell": "{n} × {name} ተሽጧል።", "didstock": "{n} × {name} ወደ ክምችት ተጨምሯል።", "saved": "{name} ተቀምጧል።", "fail": "አልተቀመጠም። ግንኙነትዎን ወይም የማስተካከል ፈቃድዎን አረጋግጠው እንደገና ይሞክሩ።", "nosave": "ይህ አሳሽ ማስቀመጥ አይችልም። ገጹን ሲዘጉ ዕቃዎቹ ይጠፋሉ።", "noload": "ዕቃዎቹን መጫን አልተቻለም። ግንኙነትዎን አረጋግጠው ገጹን እንደገና ይክፈቱ።", "device": "ዕቃዎቹ የሚቀመጡት በዚህ መሣሪያ ላይ ብቻ ነው።"}, "ar": {"title": "مدير المتجر", "items": "أصناف", "low": "منخفضة", "value": "قيمة المخزون", "sales": "إجمالي المبيعات", "name": "اسم الصنف", "price": "السعر", "qty": "الكمية", "cat": "الفئة", "min": "التنبيه عند الكمية", "add": "إضافة صنف", "save": "حفظ التغييرات", "cancel": "إلغاء التعديل", "search": "ابحث بالاسم أو الفئة", "sold": "المباع: {n}", "stock": "المتوفر: {n}", "amount": "العدد", "sell": "بيع", "restock": "تزويد", "edit": "تعديل", "del": "حذف", "again": "اضغط مرة أخرى للحذف", "loading": "جارٍ التحميل…", "none": "لا توجد أصناف بعد. أضف أول صنف أعلاه.", "nomatch": "لا توجد أصناف مطابقة لبحثك.", "enter": "أدخل عددًا من 1 أو أكثر.", "only": "المتوفر من {name}: {n} فقط.", "didsell": "تم بيع {n} × {name}.", "didstock": "تم تزويد {n} × {name}.", "saved": "تم حفظ {name}.", "fail": "لم يتم الحفظ. تحقق من الاتصال أو صلاحية التعديل ثم حاول مجددًا.", "nosave": "لا يمكن لهذا المتصفح الحفظ. ستُفقد الأصناف عند إغلاق الصفحة.", "noload": "تعذر تحميل الأصناف. تحقق من الاتصال وأعد فتح الصفحة.", "device": "تُحفظ الأصناف على هذا الجهاز فقط."}};
+let lang="en",msg=["loading"];
+try{const l=localStorage.getItem("lang");if(T[l])lang=l}catch(e){}
+const t=(k,v={})=>T[lang][k].replace(/\{(\w+)\}/g,(m,x)=>v[x]);
+function say(k,v){msg=k?[k,v]:null;$("note").textContent=k?t(k,v):""}
+function setLang(l){
+  lang=l;try{localStorage.setItem("lang",l)}catch(e){}
+  document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr";document.title=t("title");
+  document.querySelectorAll("[data-i]").forEach(e=>e.textContent=t(e.dataset.i));
+  document.querySelectorAll("[data-l]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===l));
+  $("q").placeholder=t("search");$("q").setAttribute("aria-label",t("search"));
+  $("save").textContent=t(editing?"save":"add");say(...(msg||[]));render();
+}
+const money=n=>(+n||0).toFixed(2);
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function local(){try{localStorage.setItem("items",JSON.stringify(items))}catch(e){say("nosave")}}
+async function write(id,data){
+  if(!ready){say("loading");return false}
+  try{
+    if(db){const d=db.doc("items/"+id);data?await d.set(data):await d.delete()}
+    else{data?items[id]=data:delete items[id];local();render()}
+    return true;
+  }catch(e){say("fail");return false}
+}
+function render(){
+  const all=Object.entries(items),q=$("q").value.toLowerCase();
+  let v=0,s=0,low=0;
+  for(const[,i]of all){v+=i.price*i.qty;s+=+i.sales||0;if(i.qty<=i.min)low++}
+  $("sN").textContent=all.length;$("sL").textContent=low;$("sV").textContent=money(v);$("sS").textContent=money(s);
+  const rows=all.filter(([,i])=>(i.name+" "+i.cat).toLowerCase().includes(q)).sort((a,b)=>String(a[1].name).localeCompare(b[1].name));
+  $("list").replaceChildren(...rows.map(([id,i])=>{
+    const li=el("li"),top=el("div",null,"top"),info=el("div");
+    info.append(el("strong",i.name),el("br"),el("small",(i.cat?i.cat+", ":"")+t("sold",{n:i.sold||0})),el("br"),el("span",t("stock",{n:i.qty})+(i.qty<=i.min?" ("+t("low")+")":""),i.qty<=i.min?"low":""));
+    top.append(info,el("span",money(i.price),"price"));
+    const acts=el("div",null,"acts"),n=el("input");
+    n.type="number";n.min=1;n.value=1;n.setAttribute("aria-label",t("amount"));
+    const btn=(t,fn,c)=>{const b=el("button",t,c);b.disabled=!ready;b.onclick=()=>fn(b);acts.append(b)};
+    const move=async(dir,b)=>{
+      const k=Math.floor(+n.value),cur=items[id];
+      if(!(k>0)){say("enter");return}
+      if(dir<0&&k>cur.qty){say("only",{n:cur.qty,name:cur.name});return}
+      b.disabled=true;
+      const next={...cur,qty:cur.qty+dir*k};
+      if(dir<0){next.sold=(cur.sold||0)+k;next.sales=(cur.sales||0)+k*cur.price}
+      if(await write(id,next))say(dir<0?"didsell":"didstock",{n:k,name:cur.name});
+      b.disabled=false;
+    };
+    acts.append(n);
+    btn(t("sell"),b=>move(-1,b),"main");
+    btn(t("restock"),b=>move(1,b));
+    btn(t("edit"),()=>{editing=id;for(const k of["name","price","qty","cat","min"])f.elements[k].value=items[id][k];$("save").textContent=t("save");$("cancel").hidden=false;f.scrollIntoView()});
+    btn(t("del"),b=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent=t("again");return}write(id,null)});
+    li.append(top,acts);return li;
+  }));
+  if(!rows.length)$("list").append(el("li",t(!ready?"loading":all.length?"nomatch":"none")));
+}
+function reset(){editing=null;f.reset();$("save").textContent=t("add");$("cancel").hidden=true}
+f.onsubmit=async e=>{
+  e.preventDefault();
+  if(!ready){say("loading");return}
+  const x=f.elements,old=items[editing]||{},id=editing||Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  const data={sold:old.sold||0,sales:old.sales||0,name:x.name.value.trim(),cat:x.cat.value.trim(),price:+x.price.value,qty:Math.floor(+x.qty.value),min:Math.floor(+x.min.value)};
+  if(!data.name)return;
+  $("save").disabled=true;
+  if(await write(id,data)){say("saved",{name:data.name});reset()}
+  $("save").disabled=false;
+};
+$("cancel").onclick=reset;
+$("q").oninput=render;
+(async()=>{
+  document.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>setLang(b.dataset.l));
+  try{items=JSON.parse(localStorage.getItem("cache"))||{}}catch(e){}
+  setLang(lang);
+  setTimeout(()=>{if(!ready)say("noload")},10000);
+  try{db=window.claude?await window.claude.use("db"):null}catch(e){}
+  if(db){
+    db.collection("items").onSnapshot(s=>{
+      items={};s.docs.forEach(d=>items[d.id]={...d.data()});
+      ready=true;try{localStorage.setItem("cache",JSON.stringify(items))}catch(e){}
+      if(msg&&(msg[0]==="loading"||msg[0]==="noload"))say();render();
+    },()=>{say("noload")});
+  }else{
+    items={};try{items=JSON.parse(localStorage.getItem("items"))||{}}catch(e){}
+    ready=true;say("device");render();
+  }
+})();
+</script>
+</body>
+</html>
